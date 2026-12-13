@@ -82,5 +82,8 @@ jobs:
           test -n "$VERSION"
           TAG="v$VERSION"
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$TAG" ]]; then echo 'Tag and versionName mismatch'; exit 1; fi
-          if gh release view "$TAG" >/dev/null 2>&1; then echo 'Release already exists; increase versionCode and versionName for the next update.'; exit 0; fi
-          gh release create "$TAG" VPNGuard.apk --target "$GITHUB_SHA" --title "VPN Guard $VERSION (preview)" --notes 'Experimental build. Ordinary installation does not grant Device Owner rights. Network protection not validated. Do not provision your main device.' --prerelease
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --prerelease=false --latest --title "VPN Guard $VERSION (experimental)"
+            exit 0
+          fi
+          gh release create "$TAG" VPNGuard.apk --target "$GITHUB_SHA" --title "VPN Guard $VERSION (experimental)" --notes 'Experimental build. Ordinary installation does not grant Device Owner rights. Network protection not validated. Do not provision your main device.' --latest
