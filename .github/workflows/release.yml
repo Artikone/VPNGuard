@@ -37,7 +37,6 @@ jobs:
           name: unsigned-apk
           path: app/build/outputs/apk/release/app-release-unsigned.apk
   release:
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -83,5 +82,5 @@ jobs:
           test -n "$VERSION"
           TAG="v$VERSION"
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$TAG" ]]; then echo 'Tag and versionName mismatch'; exit 1; fi
-          if gh release view "$TAG" >/dev/null 2>&1; then echo 'Release exists; increase versionCode and versionName before publishing again.'; exit 1; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then echo 'Release already exists; increase versionCode and versionName for the next update.'; exit 0; fi
           gh release create "$TAG" VPNGuard.apk --target "$GITHUB_SHA" --title "VPN Guard $VERSION (preview)" --notes 'Experimental build. Ordinary installation does not grant Device Owner rights. Network protection not validated. Do not provision your main device.' --prerelease
