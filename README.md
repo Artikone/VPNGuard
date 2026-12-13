@@ -1,11 +1,7 @@
-# VPN Guard 0.1 — экспериментальный Android-проект
+# VPN Guard 0.4 — experimental
 
-Java 17, Android SDK 35, Gradle 8.9, Android 10+. Приложение не является VPN-клиентом. Использует DevicePolicyManager Always-on VPN с Lockdown и исключениями.
+Selective Android VPN using the AmneziaWG userspace engine (com.zaneschepke:amneziawg-android:2.3.7, Apache 2.0). No root, device-owner provisioning, Shizuku or settings changes. Import a compatible .conf locally, select apps, and approve Android's standard VPN consent. Config encrypted at rest using Android Keystore; never share private keys. One active VPN per Android profile. The app replaces the separate VPN client.
 
-**Важно:** обычная установка APK не активирует защиту. Нужен Device Owner или Profile Owner и совместимый VPN. Не назначайте владельца на основном телефоне и не сбрасывайте телефон. Проверяйте на отдельном чистом эмуляторе. Существующую конфигурацию Always-on VPN приложение может заменить. Сетевой маршрут и доступность туннеля не измеряются. GPS и делегированные запросы не блокируются.
+The TUN uses IPv4 and IPv6 default routes and selected app UIDs. It retains a descriptor when the native engine fails, so packets remain routed to the virtual interface while the service remains alive. Without system lockdown, direct traffic is possible before connection, after termination, VPN replacement, force-stop, crash, reboot, and during transitions. This is not a guaranteed kill switch. No protection from local sensors, delegated requests or other profiles. Recent handshake is not proof of leak-free traffic. Not tested on physical Android devices. Supported configs: single peer, IPv4 default route, IPv4 address, DNS, optional IPv6 full tunnel. IPv6 without configured peer route is intended to be dropped. Compatibility with every AmneziaWG revision not established.
 
-Для тестирования: gradle :app:assembleDebug; adb install -t app/build/outputs/apk/debug/app-debug.apk; adb shell dpm set-device-owner com.vpnguard.app/.GuardAdmin (только на чистом эмуляторе). Выберите VPN и защищаемые приложения. Проверьте отсутствие прямого TCP, UDP, DNS, IPv4, IPv6 трафика при отключении туннеля, переключении сетей и перезагрузке. Для отката сначала отключите защиту в приложении, затем adb shell dpm remove-active-admin com.vpnguard.app/.GuardAdmin и удалите debug APK.
-
-Общий UID защищается совместно. Новые приложения могут блокироваться до обновления исключений. Системные исключения определяются Android. Защита фактического трафика не проверена.
-
-См. [OBTAINIUM.md](OBTAINIUM.md) для публикации.
+Test with non-sensitive apps: endpoint available/unavailable, Wi-Fi/mobile switching, IPv4/IPv6, DNS, stop/revoke, reboot, UID sharing, process termination. Do not rely on this preview for sensitive traffic until independently tested.

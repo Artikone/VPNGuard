@@ -86,4 +86,4 @@ jobs:
             gh release edit "$TAG" --prerelease=false --latest --title "VPN Guard $VERSION (experimental)"
             exit 0
           fi
-          gh release create "$TAG" VPNGuard.apk --target "$GITHUB_SHA" --title "VPN Guard $VERSION (experimental)" --notes 'Experimental build. Ordinary installation does not grant Device Owner rights. Network protection not validated. Do not provision your main device.' --latest
+          gh release create "$TAG" VPNGuard.apk --target "$GITHUB_SHA" --title "VPN Guard $VERSION (experimental)" --notes 'Experimental built-in AmneziaWG tunnel. Import config locally and approve VPN permission. Network protection is not validated; traffic may bypass after stopping or replacing VPN.' --latest
