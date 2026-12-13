@@ -31,7 +31,8 @@ jobs:
           javac -d "$RUNNER_TEMP/policy-test" app/src/main/java/com/vpnguard/app/Policy.java tests/PolicyTest.java
           java -cp "$RUNNER_TEMP/policy-test" com.vpnguard.app.PolicyTest
       - name: Build unsigned release
-        run: gradle --no-daemon :app:assembleRelease
+        run: |
+          gradle --no-daemon --refresh-dependencies :app:assembleRelease || gradle --no-daemon --refresh-dependencies :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-apk
