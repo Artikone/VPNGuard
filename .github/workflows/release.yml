@@ -22,7 +22,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - name: Test rules
         run: |
           mkdir -p "$RUNNER_TEMP/policy-test"
@@ -46,7 +48,9 @@ jobs:
         with:
           name: unsigned-apk
       - name: Install build tools
-        run: sdkmanager 'build-tools;35.0.0'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
       - name: Sign and verify
         env:
           SIGNING_SECRET: ${{ secrets.VPNGUARD_SIGNING }}
