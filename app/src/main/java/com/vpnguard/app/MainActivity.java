@@ -32,7 +32,7 @@ public final class MainActivity extends Activity {
         checks.clear(); vpnPackages.clear(); snapshot.clear(); snapshot.putAll(installed());
         ScrollView scroll = new ScrollView(this); root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int p = (int)(16*getResources().getDisplayMetrics().density); root.setPadding(p,p,p,p); scroll.addView(root); setContentView(scroll);
-        TextView title = new TextView(this); title.setText("VPN Guard · 0.1"); title.setTextSize(25); root.addView(title);
+        TextView title = new TextView(this); title.setText("VPN Guard · 0.2"); title.setTextSize(25); root.addView(title);
         status = new TextView(this); status.setPadding(0,p,0,p); root.addView(status); refreshStatus();
         line("Экспериментальная версия. Правила изменяются только после подтверждения. Новые приложения могут быть заблокированы до обновления правил.");
         if(!owner()) { line("Требуются права Device Owner или Profile Owner. Обычная установка APK не предоставляет этих прав. Не назначайте владельца на основном телефоне; проверяйте на отдельном эмуляторе. См. README."); }
