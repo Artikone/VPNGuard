@@ -49,13 +49,19 @@ jobs:
         run: sdkmanager 'build-tools;35.0.0'
       - name: Sign and verify
         env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_SECRET: ${{ secrets.VPNGUARD_SIGNING }}
         run: |
           set -euo pipefail
-          : "${KEYSTORE_B64:?Missing signing secret}" "${KS_PASS:?Missing store password}" "${KEY_PASS:?Missing key password}" "${KEY_ALIAS:?Missing alias}"
+          : "${SIGNING_SECRET:?Set VPNGUARD_SIGNING in repository Actions secrets}"
+          SIGNING_SECRET=$(printf '%s' "$SIGNING_SECRET" | tr -d '\r\n')
+          [[ "$SIGNING_SECRET" == *:* ]]
+          KS_PASS="${SIGNING_SECRET%%:*}"
+          KEYSTORE_B64="${SIGNING_SECRET#*:}"
+          KEY_PASS="$KS_PASS"
+          KEY_ALIAS=vpnguard
+          export KS_PASS KEY_PASS
+          echo "::add-mask::$KS_PASS"
+          echo "::add-mask::$KEYSTORE_B64"
           umask 077
           KS="$RUNNER_TEMP/vpnguard.p12"
           trap 'rm -f "$KS"' EXIT
