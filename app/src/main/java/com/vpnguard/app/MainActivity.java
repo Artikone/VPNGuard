@@ -3,8 +3,9 @@ package com.vpnguard.app;
 import android.Manifest;
 import android.app.*;
 import android.os.Build;
-import java.io.InputStream;
-import java.util.concurrent.Executors;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.zip.*;
 import android.content.*;
 import android.content.pm.*;
 import android.content.res.Configuration;
@@ -65,6 +66,7 @@ public final class MainActivity extends Activity {
         draft.addAll(getPreferences(0).getStringSet("draft_protected",getPreferences(0).getStringSet("protected",Collections.emptySet())));
         if(b!=null){query=b.getString("query",""); filter=b.getInt("filter",0);}
         loadApps(); render();
+        if(b==null)receiveShare(getIntent());
     }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("query",query); b.putInt("filter",filter); }
     @Override public void onStart(){super.onStart();if(!receiverRegistered){if(Build.VERSION.SDK_INT>=33)registerReceiver(changes,new IntentFilter(GuardVpnService.CHANGE),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(changes,new IntentFilter(GuardVpnService.CHANGE));receiverRegistered=true;}}
@@ -93,7 +95,7 @@ public final class MainActivity extends Activity {
         header.addView(action("Помощь",false,this::help),new LinearLayout.LayoutParams(-2,-2)); add(root,header,0);
         statusCard=column(); statusCard.setPadding(dp(13),dp(10),dp(13),dp(10)); status=text("",16,ink,true); statusDetail=text("",12,muted,false); add(statusCard,status,0); add(statusCard,statusDetail,4); add(root,statusCard,12);
         LinearLayout vpnCard=row(); vpnCard.setPadding(dp(13),dp(9),dp(13),dp(9)); vpnCard.setBackground(shape(surface,14,edge));
-        LinearLayout vp=column(); vp.addView(text("1  ·  Конфигурация AmneziaWG",12,muted,true)); vpnText=text("",16,ink,true); add(vp,vpnText,3); vpnCard.addView(vp,new LinearLayout.LayoutParams(0,-2,1)); vpnCard.addView(text("Импорт ›",13,green,true)); vpnCard.setClickable(true); vpnCard.setFocusable(true); vpnCard.setOnClickListener(v->chooseVpn()); add(root,vpnCard,8);
+        LinearLayout vp=column(); vp.addView(text("1  ·  Подключение AmneziaWG",12,muted,true)); vpnText=text("",16,ink,true); add(vp,vpnText,3); vpnCard.addView(vp,new LinearLayout.LayoutParams(0,-2,1)); vpnCard.addView(text("Настроить ›",13,green,true)); vpnCard.setClickable(true); vpnCard.setFocusable(true); vpnCard.setOnClickListener(v->chooseVpn()); add(root,vpnCard,8);
         LinearLayout section=row(); section.addView(text("2  ·  Приложения",17,ink,true),new LinearLayout.LayoutParams(0,-2,1)); TextView reload=action("Обновить",false,()->{loadApps(); saveDraft(); refreshVpn(); refreshList(); refreshStatus();}); section.addView(reload,new LinearLayout.LayoutParams(-2,-2)); add(root,section,6);
         search=new EditText(this); search.setSingleLine(true); search.setTextSize(15); search.setTextColor(ink); search.setHintTextColor(muted); search.setHint("Поиск по названию или пакету"); search.setPadding(dp(13),0,dp(8),0); search.setBackgroundColor(Color.TRANSPARENT); search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH); search.setText(query);
         LinearLayout searchRow=row(); searchRow.setBackground(shape(surface,13,edge)); searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(44),1));
@@ -109,24 +111,114 @@ public final class MainActivity extends Activity {
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int c){query=s.toString(); refreshList();} public void afterTextChanged(Editable e){}});
         refreshVpn(); refreshFilters(); refreshList(); refreshStatus(); root.requestFocus();
     }
-    private void refreshVpn(){vpnText.setText(ConfigStore.exists(this)?"Конфигурация загружена":"Импортировать файл .conf");}
+    private void refreshVpn(){vpnText.setText(ConfigStore.exists(this)?"Настройки сохранены":"Подключить AmneziaWG");}
     private void chooseVpn(){
-        if(active()){error("Сначала отключите VPN Guard. При отключении выбранные приложения смогут выйти напрямую.");return;}
+        if(active()||importing){error("Настройки нельзя менять во время подключения или импорта.");return;}
+        new AlertDialog.Builder(this).setTitle("Настройка один раз")
+            .setMessage("Android не позволяет читать ключи из другого приложения. Передайте настройки один раз: через меню «Поделиться», вставкой текста или выбором архива. Повторно вводить их не нужно.")
+            .setPositiveButton("Вставить текст",(d,w)->pasteConfig())
+            .setNeutralButton("Выбрать файл",(d,w)->openConfigFile())
+            .setNegativeButton("Отмена",null).show();
+    }
+    private void openConfigFile(){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(i,IMPORT);
+    }
+    private void pasteConfig(){
+        EditText field=new EditText(this);
+        field.setHint("[Interface] …");
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(128*1024)});
+        field.setMinLines(5);field.setMaxLines(9);
+        if(Build.VERSION.SDK_INT>=26)field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Вставьте конфигурацию")
+            .setMessage("Вставьте текст, полученный у вашего VPN-провайдера. Ключи будут храниться только в приложении.")
+            .setView(field).setPositiveButton("Сохранить",(d,w)->{byte[] raw=field.getText().toString().getBytes(StandardCharsets.UTF_8);field.setText("");importBytes(raw);})
+            .setNegativeButton("Отмена",(d,w)->field.setText("")).create();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d->field.setText(""));
+        dialog.show();
+    }
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);receiveShare(i);}
+    private void receiveShare(Intent i){
+        if(i==null||!Intent.ACTION_SEND.equals(i.getAction()))return;
+        android.net.Uri uri=null;
+        try{uri=i.getParcelableExtra(Intent.EXTRA_STREAM);}catch(Exception ignored){}
+        final android.net.Uri source=uri;
+        final CharSequence shared=i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        setIntent(new Intent(this,MainActivity.class));
+        if(active()||importing){error("Отключите VPN Guard перед изменением настроек. При отключении прямой интернет возможен.");return;}
+        if(source==null&&shared==null)return;
+        new AlertDialog.Builder(this).setTitle("Получены настройки VPN")
+            .setMessage("Проверить и сохранить переданные настройки? Существующая конфигурация будет заменена только после успешной проверки.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Проверить",(d,w)->{
+                if(source!=null)importUri(source);else if(shared.length()<=128*1024)importBytes(shared.toString().getBytes(StandardCharsets.UTF_8));else error("Слишком большой текст.");
+            }).show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK)return;
         if(request==CONSENT){launchTunnel();return;}
-        if(request==IMPORT&&data!=null&&data.getData()!=null){
-            importing=true;refreshFooter(); final android.net.Uri uri=data.getData();
-            new Thread(()->{
-                byte[] raw=null;boolean ok=false;
-                try(InputStream in=getContentResolver().openInputStream(uri)){if(in==null)throw new IllegalArgumentException();raw=ConfigStore.readLimited(in);TunnelConfig.parse(raw);ConfigStore.save(this,raw);ok=true;}catch(Exception|LinkageError ignored){}finally{if(raw!=null)Arrays.fill(raw,(byte)0);}
-                final boolean success=ok;runOnUiThread(()->{if(isFinishing()||isDestroyed())return;importing=false;refreshVpn();refreshFooter();if(success)Toast.makeText(this,"Конфигурация сохранена на телефоне",Toast.LENGTH_SHORT).show();else error("Не удалось импортировать. Нужен совместимый .conf: один Peer, Endpoint, IPv4 Address, DNS и AllowedIPs = 0.0.0.0/0. Существующая конфигурация не изменена.");});
-            },"config-import").start();
-        }
+        if(request==IMPORT&&data!=null&&data.getData()!=null)importUri(data.getData());
+    }
+    private void importUri(android.net.Uri uri){
+        if(active()||importing)return;
+        if(!"content".equals(uri.getScheme())){error("Этот источник не поддерживается.");return;}
+        beginImport(()->{
+            try(InputStream source=getContentResolver().openInputStream(uri)){
+                if(source==null)throw new IOException();
+                try(BufferedInputStream in=new BufferedInputStream(source)){
+                    in.mark(4);int first=in.read(),second=in.read();in.reset();
+                    if(first==80&&second==75){
+                        try(ZipInputStream zip=new ZipInputStream(new BoundedInput(in,2*1024*1024))){
+                            byte[] config=null;int entries=0,total=0;
+                            ZipEntry entry;
+                            try{
+                                while((entry=zip.getNextEntry())!=null){
+                                    if(++entries>32)throw new IOException("Too many entries");
+                                    byte[] raw=ConfigStore.readLimited(zip);total+=raw.length;
+                                    if(total>512*1024){Arrays.fill(raw,(byte)0);throw new IOException("Archive too large");}
+                                    if(!entry.isDirectory()&&entry.getName().toLowerCase(Locale.ROOT).endsWith(".conf")){
+                                        if(config!=null){Arrays.fill(raw,(byte)0);throw new IOException("Multiple configs");}
+                                        config=raw;
+                                    }else Arrays.fill(raw,(byte)0);
+                                    zip.closeEntry();
+                                }
+                                if(config==null)throw new IOException("No config");
+                                byte[] result=config;config=null;return result;
+                            }finally{if(config!=null)Arrays.fill(config,(byte)0);}
+                        }
+                    }
+                    return ConfigStore.readLimited(in);
+                }
+            }
+        });
+    }
+    private static final class BoundedInput extends FilterInputStream{
+        private int remaining;
+        BoundedInput(InputStream in,int max){super(in);remaining=max;}
+        @Override public int read()throws IOException{if(remaining<=0)throw new IOException("Archive too large");int r=super.read();if(r>=0)remaining--;return r;}
+        @Override public int read(byte[] b,int off,int len)throws IOException{if(len==0)return 0;if(remaining<=0)throw new IOException("Archive too large");int r=super.read(b,off,Math.min(len,remaining));if(r>0)remaining-=r;return r;}
+    }
+    private interface ConfigSource{byte[] read()throws Exception;}
+    private void importBytes(byte[] raw){
+        if(active()||importing||raw.length>128*1024){Arrays.fill(raw,(byte)0);error("Не удалось принять настройки.");return;}
+        beginImport(()->raw);
+    }
+    private void beginImport(ConfigSource source){
+        importing=true;refreshFooter();
+        new Thread(()->{
+            byte[] raw=null;boolean ok=false;boolean multiple=false;
+            try{raw=source.read();TunnelConfig.parse(raw);ConfigStore.save(this,raw);ok=true;}
+            catch(Exception|LinkageError e){multiple="Multiple configs".equals(e.getMessage());}
+            finally{if(raw!=null)Arrays.fill(raw,(byte)0);}
+            final boolean success=ok, many=multiple;
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;importing=false;refreshVpn();refreshFooter();
+                if(success){Toast.makeText(this,"Настройки сохранены. Повторный импорт не нужен.",Toast.LENGTH_LONG).show();}
+                else error(many?"В архиве несколько туннелей. Передайте один туннель.":"Не удалось принять настройки. Нужен совместимый AmneziaWG: один Peer, Endpoint, IPv4 Address, DNS и AllowedIPs = 0.0.0.0/0. Предыдущие настройки не изменены.");
+            });
+        },"config-import").start();
     }
     private void refreshFilters(){
         filters.removeAllViews(); String[] labels={"Все","Выбранные","Обычные","Системные"};
@@ -143,7 +235,7 @@ public final class MainActivity extends Activity {
         boolean can=!importing&&(on?!"STARTING".equals(st)&&!"STOPPING".equals(st):has&&!draft.isEmpty());
         applyButton.setText(on?"BLOCKED".equals(st)?"Проверить / отключить":"Отключить VPN":"Подключить и защитить");
         applyButton.setEnabled(can);applyButton.setAlpha(can?1f:0.48f);
-        footer.setText(importing?"Проверка конфигурации…":on?"Активный список: "+GuardVpnService.protectedCount+" · изменения после переподключения.":!has?"Импортируйте конфигурацию .conf из AmneziaWG.":draft.isEmpty()?"Выберите приложения, которым нужен VPN.":"Выбрано "+draft.size()+" · остальные идут напрямую.");
+        footer.setText(importing?"Проверка конфигурации…":on?"Активный список: "+GuardVpnService.protectedCount+" · изменения после переподключения.":!has?"Передайте настройки VPN один раз.":draft.isEmpty()?"Выберите приложения, которым нужен VPN.":"Выбрано "+draft.size()+" · остальные идут напрямую.");
     }
     private final class AppsAdapter extends BaseAdapter {
         public int getCount(){return visible.size();} public Object getItem(int i){return visible.get(i);} public long getItemId(int i){return i;}
@@ -159,9 +251,10 @@ public final class MainActivity extends Activity {
         }
     }
     private void help(){
-        new AlertDialog.Builder(this).setTitle("Как подключить VPN Guard").setMessage("1. Экспортируйте конфигурацию .conf из AmneziaWG и импортируйте здесь. Не отправляйте файл другим людям.\n\n2. Отметьте нужные приложения.\n\n3. Нажмите «Подключить и защитить» и подтвердите запрос Android на VPN. Это заменит другой активный VPN.\n\nПока наш VPN-интерфейс работает, выбранные приложения идут через туннель. При потере связи с сервером пакеты не должны уходить напрямую. При остановке VPN Guard, смене VPN или перезагрузке прямой интернет возможен. Защита от таких событий без системного Lockdown невозможна.\n\nGPS, локальные датчики и запросы через другие приложения не блокируются.").setPositiveButton("Понятно",null).show();
+        new AlertDialog.Builder(this).setTitle("Как подключить VPN Guard").setMessage("1. Передайте настройки через «Поделиться» (если доступно у провайдера), вставьте текст или выберите конфигурацию/ZIP с одним туннелем. Не отправляйте ключи другим людям.\n\n2. Отметьте нужные приложения.\n\n3. Нажмите «Подключить и защитить» и подтвердите запрос Android на VPN. Это заменит другой активный VPN.\n\nПока наш VPN-интерфейс работает, выбранные приложения идут через туннель. При потере связи с сервером пакеты не должны уходить напрямую. При остановке VPN Guard, смене VPN или перезагрузке прямой интернет возможен. Защита от таких событий без системного Lockdown невозможна.\n\nGPS, локальные датчики и запросы через другие приложения не блокируются.").setPositiveButton("Понятно",null).show();
     }
     private void more(){
+        if(importing){error("Сначала завершите импорт.");return;}
         String[] options=active()?new String[]{"Обновить список","Очистить выбор","Повторить подключение","Отключить VPN","Как это работает"}:new String[]{"Обновить список","Очистить выбор","Удалить конфигурацию","Как это работает"};
         new AlertDialog.Builder(this).setTitle("Действия").setItems(options,(d,i)->{String s=options[i];if(s.equals("Обновить список")){loadApps();saveDraft();refreshVpn();refreshList();refreshStatus();}else if(s.equals("Очистить выбор")){draft.clear();saveDraft();refreshList();}else if(s.equals("Повторить подключение"))retry();else if(s.equals("Отключить VPN"))confirmDisable();else if(s.equals("Удалить конфигурацию")){new AlertDialog.Builder(this).setTitle("Удалить локальную конфигурацию?").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(x,y)->{ConfigStore.delete(this);refreshVpn();refreshFooter();}).show();}else help();}).show();
     }

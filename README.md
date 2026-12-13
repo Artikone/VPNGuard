@@ -1,7 +1,9 @@
-# VPN Guard 0.4 — experimental
+# VPN Guard 0.5 — experimental
 
 Selective Android VPN using the AmneziaWG userspace engine (com.zaneschepke:amneziawg-android:2.3.7, Apache 2.0). No root, device-owner provisioning, Shizuku or settings changes. Import a compatible .conf locally, select apps, and approve Android's standard VPN consent. Config encrypted at rest using Android Keystore; never share private keys. One active VPN per Android profile. The app replaces the separate VPN client.
 
 The TUN uses IPv4 and IPv6 default routes and selected app UIDs. It retains a descriptor when the native engine fails, so packets remain routed to the virtual interface while the service remains alive. Without system lockdown, direct traffic is possible before connection, after termination, VPN replacement, force-stop, crash, reboot, and during transitions. This is not a guaranteed kill switch. No protection from local sensors, delegated requests or other profiles. Recent handshake is not proof of leak-free traffic. Not tested on physical Android devices. Supported configs: single peer, IPv4 default route, IPv4 address, DNS, optional IPv6 full tunnel. IPv6 without configured peer route is intended to be dropped. Compatibility with every AmneziaWG revision not established.
 
 Test with non-sensitive apps: endpoint available/unavailable, Wi-Fi/mobile switching, IPv4/IPv6, DNS, stop/revoke, reboot, UID sharing, process termination. Do not rely on this preview for sensitive traffic until independently tested.
+
+Configuration can also be received via Android ACTION_SEND (text or a user-granted content URI) after confirmation, pasted manually, or imported from a ZIP containing one .conf. No background clipboard access or access to another app's private data. A provider must supply settings once. ZIP parsing is bounded and does not extract files to shared storage.
