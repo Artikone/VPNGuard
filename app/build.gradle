@@ -2,6 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'com.vpnguard.app'
     compileSdk 36
+    packaging { resources { excludes += 'META-INF/versions/9/OSGI-INF/MANIFEST.MF' } }
     defaultConfig { applicationId 'com.vpnguard.app'; minSdk 29; targetSdk 34; versionCode 4; versionName '0.4' }
     compileOptions { coreLibraryDesugaringEnabled true; sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
