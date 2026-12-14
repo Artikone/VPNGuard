@@ -78,7 +78,8 @@ public final class MainActivity extends Activity {
         PackageManager pm=getPackageManager(); Set<String> found=new TreeSet<>();
         for(ResolveInfo ri:pm.queryIntentServices(new Intent(VpnService.SERVICE_INTERFACE),0))if(ri.serviceInfo!=null)found.add(ri.serviceInfo.packageName);
         vpnPackages.addAll(found); vpnPackages.sort(Comparator.comparing(this::label,String.CASE_INSENSITIVE_ORDER));
-        if(!vpnPackages.contains(chosenVpn))chosenVpn=vpnPackages.size()==1?vpnPackages.get(0):"";
+        vpnPackages.remove(getPackageName());
+        if(!vpnPackages.contains(chosenVpn))chosenVpn="";
         for(ApplicationInfo a:pm.getInstalledApplications(0)){
             if(a.uid%100000<10000 || a.packageName.equals(getPackageName()) || vpnPackages.contains(a.packageName) || pm.checkPermission(Manifest.permission.INTERNET,a.packageName)!=PackageManager.PERMISSION_GRANTED)continue;
             apps.add(new AppItem(a,label(a.packageName)));
@@ -95,7 +96,7 @@ public final class MainActivity extends Activity {
         header.addView(action("Помощь",false,this::help),new LinearLayout.LayoutParams(-2,-2)); add(root,header,0);
         statusCard=column(); statusCard.setPadding(dp(13),dp(10),dp(13),dp(10)); status=text("",16,ink,true); statusDetail=text("",12,muted,false); add(statusCard,status,0); add(statusCard,statusDetail,4); add(root,statusCard,12);
         LinearLayout vpnCard=row(); vpnCard.setPadding(dp(13),dp(9),dp(13),dp(9)); vpnCard.setBackground(shape(surface,14,edge));
-        LinearLayout vp=column(); vp.addView(text("1  ·  Подключение AmneziaWG",12,muted,true)); vpnText=text("",16,ink,true); add(vp,vpnText,3); vpnCard.addView(vp,new LinearLayout.LayoutParams(0,-2,1)); vpnCard.addView(text("Настроить ›",13,green,true)); vpnCard.setClickable(true); vpnCard.setFocusable(true); vpnCard.setOnClickListener(v->chooseVpn()); add(root,vpnCard,8);
+        LinearLayout vp=column(); vp.addView(text("1  ·  Выбор VPN",12,muted,true)); vpnText=text("",16,ink,true); add(vp,vpnText,3); vpnCard.addView(vp,new LinearLayout.LayoutParams(0,-2,1)); vpnCard.addView(text("Настроить ›",13,green,true)); vpnCard.setClickable(true); vpnCard.setFocusable(true); vpnCard.setOnClickListener(v->chooseVpn()); add(root,vpnCard,8);
         LinearLayout section=row(); section.addView(text("2  ·  Приложения",17,ink,true),new LinearLayout.LayoutParams(0,-2,1)); TextView reload=action("Обновить",false,()->{loadApps(); saveDraft(); refreshVpn(); refreshList(); refreshStatus();}); section.addView(reload,new LinearLayout.LayoutParams(-2,-2)); add(root,section,6);
         search=new EditText(this); search.setSingleLine(true); search.setTextSize(15); search.setTextColor(ink); search.setHintTextColor(muted); search.setHint("Поиск по названию или пакету"); search.setPadding(dp(13),0,dp(8),0); search.setBackgroundColor(Color.TRANSPARENT); search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH); search.setText(query);
         LinearLayout searchRow=row(); searchRow.setBackground(shape(surface,13,edge)); searchRow.addView(search,new LinearLayout.LayoutParams(0,dp(44),1));
@@ -111,8 +112,15 @@ public final class MainActivity extends Activity {
         search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){} public void onTextChanged(CharSequence s,int st,int before,int c){query=s.toString(); refreshList();} public void afterTextChanged(Editable e){}});
         refreshVpn(); refreshFilters(); refreshList(); refreshStatus(); root.requestFocus();
     }
-    private void refreshVpn(){vpnText.setText(ConfigStore.exists(this)?"Настройки сохранены":"Подключить AmneziaWG");}
+    private void refreshVpn(){vpnText.setText(chosenVpn.isEmpty()?(ConfigStore.exists(this)?"Встроенный VPN · настроен":"Встроенный AmneziaWG"):label(chosenVpn)+" · внешний VPN");}
     private void chooseVpn(){
+        if(active()||importing){error("Сначала отключите встроенный VPN или завершите импорт.");return;}
+        loadApps();
+        List<String> options=new ArrayList<>(); options.add("Встроенный AmneziaWG");
+        for(String pkg:vpnPackages)options.add(label(pkg));
+        new AlertDialog.Builder(this).setTitle("Выберите VPN").setSingleChoiceItems(options.toArray(new String[0]),chosenVpn.isEmpty()?0:vpnPackages.indexOf(chosenVpn)+1,(d,i)->{chosenVpn=i==0?"":vpnPackages.get(i-1);saveDraft();refreshVpn();refreshList();refreshStatus();d.dismiss();if(i==0)configureBuiltIn();}).setNegativeButton("Отмена",null).show();
+    }
+    private void configureBuiltIn(){
         if(active()||importing){error("Настройки нельзя менять во время подключения или импорта.");return;}
         new AlertDialog.Builder(this).setTitle("Настройка один раз")
             .setMessage("Android не позволяет читать ключи из другого приложения. Передайте настройки один раз: через меню «Поделиться», вставкой текста или выбором архива. Повторно вводить их не нужно.")
@@ -231,7 +239,9 @@ public final class MainActivity extends Activity {
         adapter.notifyDataSetChanged(); count.setText("Показано "+visible.size()+" из "+apps.size()+"  ·  Выбрано "+draft.size()); refreshFooter();
     }
     private void refreshFooter(){
-        if(applyButton==null)return; boolean on=active(), has=ConfigStore.exists(this); String st=GuardVpnService.state;
+        if(applyButton==null)return;
+        if(!chosenVpn.isEmpty()&&!active()){applyButton.setText("Открыть "+label(chosenVpn));applyButton.setEnabled(!importing);applyButton.setAlpha(importing?0.48f:1f);footer.setText("Внешний VPN: блокировка выбранных приложений не обеспечивается.");return;}
+        boolean on=active(), has=ConfigStore.exists(this); String st=GuardVpnService.state;
         boolean can=!importing&&(on?!"STARTING".equals(st)&&!"STOPPING".equals(st):has&&!draft.isEmpty());
         applyButton.setText(on?"BLOCKED".equals(st)?"Проверить / отключить":"Отключить VPN":"Подключить и защитить");
         applyButton.setEnabled(can);applyButton.setAlpha(can?1f:0.48f);
@@ -261,6 +271,7 @@ public final class MainActivity extends Activity {
     private String label(String pkg) { try{return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg,0)).toString();}catch(Exception e){return pkg;} }
     private Set<String> selected(){return new HashSet<>(draft);}
     private void prepareApply(){
+        if(!chosenVpn.isEmpty()&&!active()){Intent launch=getPackageManager().getLaunchIntentForPackage(chosenVpn);if(launch==null){error("Откройте VPN вручную.");return;}try{startActivity(launch);}catch(Exception e){error("Не удалось открыть VPN.");}return;}
         if(active()){if("BLOCKED".equals(GuardVpnService.state)){new AlertDialog.Builder(this).setTitle("Связь с VPN не подтверждена").setMessage("VPN-интерфейс удерживается. Повторить запуск движка или отключить VPN?").setPositiveButton("Повторить",(d,w)->retry()).setNegativeButton("Отключить",(d,w)->confirmDisable()).setNeutralButton("Отмена",null).show();}else confirmDisable();return;}
         if(draft.isEmpty()||!ConfigStore.exists(this)||importing)return;
         try{
@@ -274,6 +285,7 @@ public final class MainActivity extends Activity {
     }
     private void retry(){try{startForegroundService(new Intent(this,GuardVpnService.class).setAction(GuardVpnService.RETRY));}catch(Exception e){error("Не удалось повторить подключение.");}}
     private void refreshStatus(){
+        if(!chosenVpn.isEmpty()&&!active()){showStatus("Защита VPN Guard не включена","Выбран внешний VPN. Его подключение и блокировка трафика не подтверждены.",false);return;}
         String s=GuardVpnService.state;
         showStatus(GuardVpnService.label(s),"ONLINE".equals(s)?"Обмен ключами подтверждён; проверка утечек не выполнена.":"BLOCKED".equals(s)?"Связь не подтверждена. VPN-интерфейс удерживается.":"STARTING".equals(s)?"Дождитесь подключения.":"WAIT".equals(s)?"Ожидается ответ сервера.":"FAILED".equals(s)?"VPN не запущен. Прямой интернет возможен.":"Подключите VPN для выбранных приложений.", "ONLINE".equals(s));
     }
