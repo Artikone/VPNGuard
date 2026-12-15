@@ -89,7 +89,7 @@ public final class IndependentActivity extends Activity {
         if(!Shizuku.pingBinder()){new AlertDialog.Builder(this).setTitle("Запустите Shizuku").setMessage("Установите Shizuku и запустите службу через беспроводную отладку. Затем вернитесь сюда.").setPositiveButton("Открыть Shizuku",(d,w)->{
             Intent i=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");if(i!=null)startActivity(i);else message("Установите Shizuku из официального источника.");
         }).setNegativeButton("Отмена",null).show();return;}
-        if(permitted()){if(start)confirmStart();else refresh();return;}
+        if(permitted()){if(start)confirmStart();else {if(prefs.getBoolean("enabled",false))try{startForegroundService(new Intent(this,IndependentGuard.class));}catch(Exception ignored){}refresh();}return;}
         try{pending=start;Shizuku.requestPermission(71);}catch(Exception e){pending=false;message("Не удалось запросить разрешение Shizuku.");}
     }
     private void confirmStart(){
