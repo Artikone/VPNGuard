@@ -16,7 +16,8 @@ public final class IndependentGuard extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile IBinder shell;
     private volatile boolean closed=false, stopping=false;
-    private boolean bound=false, ready=false;
+    private volatile boolean bound=false;
+    private boolean ready=false;
     private Set<String> selected=Collections.emptySet(), owned=new HashSet<>();
     private boolean journal=false, chainWasOn=false;
     private ConnectivityManager cm;
@@ -51,7 +52,7 @@ public final class IndependentGuard extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,IndependentActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this,"independent").setSmallIcon(android.R.drawable.ic_lock_lock).setContentTitle("VPN Guard").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).build();
     }
-    private void publish(String s){status=s;if(!closed)getSystemService(NotificationManager.class).notify(43,notification(s));}
+    private void publish(String s){if(s.equals(status))return;status=s;if(!closed)getSystemService(NotificationManager.class).notify(43,notification(s));}
     @Override public int onStartCommand(Intent i,int flags,int id){
         startForeground(43,notification("Проверка разрешений и правил"));
         if(i!=null&&STOP.equals(i.getAction())){stopping=true;prefs.edit().putBoolean("enabled",false).commit();submit(this::restore);}
