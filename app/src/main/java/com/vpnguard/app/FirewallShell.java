@@ -25,7 +25,7 @@ public final class FirewallShell extends Binder {
                 else throw new IllegalArgumentException("Invalid operation");
             }
             String[] cmd=new String[args.length+2];cmd[0]="/system/bin/cmd";cmd[1]="connectivity";System.arraycopy(args,0,cmd,2,args.length);
-            Process p=new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            java.lang.Process p=new ProcessBuilder(cmd).redirectErrorStream(true).start();
             try {
                 if(!p.waitFor(5,TimeUnit.SECONDS))throw new IOException("Command timed out");
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
