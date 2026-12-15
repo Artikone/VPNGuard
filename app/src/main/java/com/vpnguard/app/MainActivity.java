@@ -216,15 +216,15 @@ public final class MainActivity extends Activity {
     private void beginImport(ConfigSource source){
         importing=true;refreshFooter();
         new Thread(()->{
-            byte[] raw=null;boolean ok=false;boolean multiple=false;
+            byte[] raw=null;boolean ok=false;String reason="";
             try{raw=source.read();TunnelConfig.parse(raw);ConfigStore.save(this,raw);ok=true;}
-            catch(Exception|LinkageError e){multiple="Multiple configs".equals(e.getMessage());}
+            catch(Exception|LinkageError e){reason="Multiple configs".equals(e.getMessage())?"В архиве несколько туннелей.":e instanceof IllegalArgumentException && Arrays.asList("Нужен один Peer","Нет адреса VPN-сервера","Нужны IPv4 Address и AllowedIPs = 0.0.0.0/0","Для IPv6 нужен адрес интерфейса IPv6","В конфигурации нужен DNS","IPv6 DNS без IPv6 маршрута","Скрипты не поддерживаются").contains(e.getMessage())?e.getMessage():raw!=null&&new String(raw,StandardCharsets.UTF_8).trim().startsWith("vpn://")?"Ключ Amnezia Premium vpn:// требует отдельного движка импорта.": "Формат или параметры не поддерживаются текущим движком ("+e.getClass().getSimpleName()+").";}
             finally{if(raw!=null)Arrays.fill(raw,(byte)0);}
-            final boolean success=ok, many=multiple;
+            final boolean success=ok; final String detail=reason;
             runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;importing=false;refreshVpn();refreshFooter();
                 if(success){Toast.makeText(this,"Настройки сохранены. Повторный импорт не нужен.",Toast.LENGTH_LONG).show();}
-                else error(many?"В архиве несколько туннелей. Передайте один туннель.":"Не удалось принять настройки. Нужен совместимый AmneziaWG: один Peer, Endpoint, IPv4 Address, DNS и AllowedIPs = 0.0.0.0/0. Предыдущие настройки не изменены.");
+                else error(detail+" Предыдущие настройки не изменены.");
             });
         },"config-import").start();
     }
